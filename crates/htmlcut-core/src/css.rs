@@ -142,6 +142,7 @@ mod tests {
             "input:focus",
             "input:checked",
             "input:disabled",
+            "p:state(ready)",
             "a:link",
             "a:any-link",
             "a:visited",

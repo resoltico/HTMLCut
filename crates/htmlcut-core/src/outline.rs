@@ -602,6 +602,30 @@ mod tests {
         test_support::{DocumentFixture, TestOptions, parse_fixture},
     };
     #[test]
+    fn outline_preflight_validates_the_selector_before_reading_input() {
+        let mut options = OutlineOptions {
+            select: Some("main > p".into()),
+            ..OutlineOptions::default()
+        };
+        assert!(options.validate(&crate::Stop::none()).is_ok());
+
+        options.select = Some("main >".into());
+        let error = options.validate(&crate::Stop::none()).unwrap_err();
+        assert!(matches!(
+            error,
+            Error::InvalidSelector { path: None, select, .. } if select.as_deref() == Some("main >")
+        ));
+
+        let cancelled = crate::Stop::none().with_cancel(std::sync::Arc::new(
+            std::sync::atomic::AtomicBool::new(true),
+        ));
+        assert!(matches!(
+            options.validate(&cancelled),
+            Err(Error::Cancelled)
+        ));
+    }
+
+    #[test]
     fn caller_constructed_rows_render_omissions_without_representative_attributes() {
         let report = OutlineReport {
             selection: None,

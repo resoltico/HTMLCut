@@ -128,6 +128,24 @@ impl Clock {
 mod tests {
     use super::*;
     #[test]
+    fn work_clock_checks_at_its_cadence_across_clones() {
+        let checks = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let observed = checks.clone();
+        let clock = Clock::testing(move || {
+            checks.fetch_add(1, Ordering::Relaxed);
+            Ok(())
+        });
+        for _ in 0..1023 {
+            clock.tick().unwrap();
+        }
+        assert_eq!(observed.load(Ordering::Relaxed), 0);
+        clock.clone().tick().unwrap();
+        assert_eq!(observed.load(Ordering::Relaxed), 1);
+        clock.tick().unwrap();
+        assert_eq!(observed.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
     fn absolute_deadline_cancellation_and_auto_traits() {
         fn traits<T: Clone + Send + Sync>() {}
         traits::<Stop>();

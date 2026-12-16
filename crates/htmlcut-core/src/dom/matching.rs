@@ -157,6 +157,15 @@ impl Element for ElementRef<'_> {
 mod tests {
     use crate::test_support::{DocumentFixture, TestOptions, parse_fixture};
     use crate::{Contract, Value};
+    use selectors::Element as _;
+
+    #[test]
+    fn selector_adapter_reports_an_elements_actual_namespace() {
+        let html = crate::dom::Html::parse_document("<p>Text</p>");
+        let root = html.root_element();
+        assert!(root.has_namespace(&html5ever::ns!(html)));
+        assert!(!root.has_namespace(&html5ever::ns!(svg)));
+    }
 
     #[test]
     fn public_structural_matching_uses_element_siblings_and_real_text_emptiness() {

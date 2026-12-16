@@ -331,7 +331,7 @@ impl<'c> ReadingSink<'c> {
 impl io::Write for ReadingSink<'_> {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         let mut position = 0;
-        while self.pending_length > 0 && position < bytes.len() {
+        while self.pending_length != 0 && position < bytes.len() {
             self.pending_utf8[self.pending_length] = bytes[position];
             self.pending_length += 1;
             position += 1;
@@ -343,7 +343,8 @@ impl io::Write for ReadingSink<'_> {
                         .map_err(io::Error::other)?;
                     self.pending_length = 0;
                 }
-                Err(error) if error.error_len().is_none() && self.pending_length < 4 => (),
+                // An incomplete UTF-8 scalar has at most three bytes.
+                Err(error) if error.error_len().is_none() => (),
                 Err(error) => return Err(io::Error::other(error)),
             }
         }
@@ -648,6 +649,7 @@ mod tests {
             for split in 1..scalar.len() {
                 let mut sink = ReadingSink::new(scalar.len(), None, &clock).unwrap();
                 sink.write_all(&scalar.as_bytes()[..split]).unwrap();
+                assert_eq!(sink.write(&[]).unwrap(), 0);
                 assert!(
                     sink.flush().is_err(),
                     "incomplete {scalar:?} split at {split}"

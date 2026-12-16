@@ -549,15 +549,20 @@ mod tests {
     }
     #[test]
     fn shorthand_predicates_use_their_selector_and_report_invalid_types() {
-        let error = compile(serde_json::json!({"expect":[false]}))
-            .err()
-            .unwrap();
-        assert_eq!(error.code(), ErrorCode::InvalidContract);
-        assert!(
-            error
-                .to_string()
-                .contains("a selector string or a predicate object")
-        );
+        for (invalid, expected) in [
+            (
+                serde_json::json!(false),
+                "a selector string or a node object",
+            ),
+            (
+                serde_json::json!({"expect":[false]}),
+                "a selector string or a predicate object",
+            ),
+        ] {
+            let error = compile(invalid).err().unwrap();
+            assert_eq!(error.code(), ErrorCode::InvalidContract);
+            assert!(error.to_string().contains(expected));
+        }
 
         let options = TestOptions::default();
         let stop = Stop::none();
