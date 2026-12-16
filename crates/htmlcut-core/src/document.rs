@@ -261,6 +261,7 @@ fn decode(source: Input<'_>, clock: &Clock) -> Result<(String, &'static Encoding
         match result {
             DecoderResult::InputEmpty if last => return Ok((output, encoding.output_encoding())),
             DecoderResult::InputEmpty => {
+                debug_assert!(!input.is_empty(), "a nonfinal chunk must contain input");
                 debug_assert_eq!(consumed, end, "the decoder exhausted this chunk");
             }
             DecoderResult::OutputFull => (),
@@ -347,9 +348,8 @@ fn prescan_meta(bytes: &[u8]) -> Option<&'static Encoding> {
                     || (*c == b'/' && tail.get(2).is_some_and(u8::is_ascii_alphabetic))
             })
         {
-            while position < bytes.len() && !space(bytes[position]) && bytes[position] != b'>' {
-                position += 1;
-            }
+            position = (position..bytes.len())
+                .find(|&index| space(bytes[index]) || bytes[index] == b'>')?;
             attributes(bytes, &mut position)?;
         } else if tail.starts_with(b"<!") || tail.starts_with(b"</") || tail.starts_with(b"<?") {
             let ignored = tail.split_inclusive(|&c| c == b'>').next().unwrap();
@@ -368,53 +368,39 @@ fn space(c: u8) -> bool {
 
 fn attributes(bytes: &[u8], position: &mut usize) -> Option<Vec<(Vec<u8>, Vec<u8>)>> {
     let mut result = Vec::new();
+    let mut rest = bytes.get(*position..)?;
     loop {
-        while bytes
-            .get(*position)
-            .is_some_and(|c| space(*c) || *c == b'/')
-        {
-            *position += 1;
-        }
-        if *bytes.get(*position)? == b'>' {
-            *position += 1;
+        let start = rest.iter().position(|&c| !space(c) && c != b'/')?;
+        rest = &rest[start..];
+        let (&first, after_first) = rest.split_first()?;
+        if first == b'>' {
+            *position = bytes.len() - after_first.len();
             return Some(result);
         }
-        let mut name = Vec::new();
-        while let Some(&c) = bytes.get(*position) {
-            if space(c) || c == b'/' || c == b'>' || (c == b'=' && !name.is_empty()) {
-                break;
-            }
-            name.push(c.to_ascii_lowercase());
-            *position += 1;
-        }
-        while bytes.get(*position).is_some_and(|c| space(*c)) {
-            *position += 1;
-        }
-        let mut value = Vec::new();
-        if *bytes.get(*position)? == b'=' {
-            *position += 1;
-            while bytes.get(*position).is_some_and(|c| space(*c)) {
-                *position += 1;
-            }
-            let first = *bytes.get(*position)?;
+        // An equals sign can start a name. Only a later one starts its value.
+        let name_end = after_first
+            .iter()
+            .position(|&c| space(c) || matches!(c, b'/' | b'>' | b'='))?;
+        let name = &rest[..=name_end];
+        rest = after_first[name_end..].trim_ascii_start();
+        let value = if let Some(after_equals) = rest.strip_prefix(b"=") {
+            let after_equals = after_equals.trim_ascii_start();
+            let (&first, after_first) = after_equals.split_first()?;
             if matches!(first, b'\'' | b'"') {
-                *position += 1;
-                while *bytes.get(*position)? != first {
-                    value.push(bytes[*position].to_ascii_lowercase());
-                    *position += 1;
-                }
-                *position += 1;
+                let end = after_first.iter().position(|&c| c == first)?;
+                let (value, closing) = after_first.split_at(end);
+                rest = &closing[1..];
+                value
             } else {
-                while let Some(&c) = bytes.get(*position) {
-                    if space(c) || c == b'>' {
-                        break;
-                    }
-                    value.push(c.to_ascii_lowercase());
-                    *position += 1;
-                }
+                let end = after_equals.iter().position(|&c| space(c) || c == b'>')?;
+                let (value, suffix) = after_equals.split_at(end);
+                rest = suffix;
+                value
             }
-        }
-        result.push((name, value));
+        } else {
+            &[]
+        };
+        result.push((name.to_ascii_lowercase(), value.to_ascii_lowercase()));
     }
 }
 

@@ -170,6 +170,10 @@ jobs:
           MUTATION_WORKERS: ${{ inputs.mutation_workers || '2' }}
         run: |
           df -h . "${TMPDIR:-/tmp}"
+          # Keep runner-wide samples in the log if the runner stops mid-shard.
+          stdbuf -oL vmstat -n -w -t -S M 60 &
+          metrics_pid=$!
+          trap 'kill "$metrics_pid" 2>/dev/null || true' EXIT
           /usr/bin/time -v cargo mutants --workspace --exclude 'crates/htmlcut-conformance/**' \
             --exclude-re windows_device --shard "$SHARD_INDEX/$((MATRIX_JOBS - 1))" \
             --sharding round-robin \

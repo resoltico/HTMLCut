@@ -45,14 +45,19 @@ fn file(path: &Path, bytes: &[u8]) -> io::Result<()> {
         return direct(&mut OpenOptions::new().write(true).open(path)?, bytes);
     }
     let metadata = match fs::symlink_metadata(path) {
-        Ok(m) if m.is_symlink() => match fs::metadata(path) {
-            Ok(target) => Some(target),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => {
-                return Err(io::Error::other("dangling symbolic link"));
+        Ok(m) => {
+            if !m.is_symlink() {
+                Some(m)
+            } else {
+                match fs::metadata(path) {
+                    Ok(target) => Some(target),
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                        return Err(io::Error::other("dangling symbolic link"));
+                    }
+                    Err(e) => return Err(e),
+                }
             }
-            Err(e) => return Err(e),
-        },
-        Ok(m) => Some(m),
+        }
         Err(e) if e.kind() == io::ErrorKind::NotFound => None,
         Err(e) => return Err(e),
     };
