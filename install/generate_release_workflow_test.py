@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""The owned overlay must qualify global artifacts before their upload."""
+"""Check the release workflow overlay and its installer verification jobs."""
 import importlib.util
 from pathlib import Path
 import unittest
@@ -25,6 +25,7 @@ jobs:
           path: target/distrib/
   # Determines if we should publish/announce
   host:
+  announce:
 '''
 
 
@@ -40,6 +41,17 @@ class WorkflowGenerationTests(unittest.TestCase):
         self.assertIn("HTMLCut qualification overlay: Copyright", output)
         with self.assertRaisesRegex(ValueError, "unmodified"):
             generator.overlay(output)
+
+    def test_public_smoke_requires_successful_publication_and_skips_prereleases(self):
+        output = generator.overlay(BASE)
+        job = output.split("  public-install:\n", 1)[1].split("  announce:\n", 1)[0]
+        self.assertIn("needs: [plan, host]", job)
+        self.assertIn("needs.host.result == 'success'", job)
+        self.assertIn("!contains(needs.plan.outputs.tag, '-')", job)
+        self.assertIn('sh install/smoke-public.sh "$GITHUB_REPOSITORY" "$TAG" htmlcut', job)
+        for text in [BASE.replace("  announce:\n", ""), BASE + "  public-install:\n"]:
+            with self.assertRaisesRegex(ValueError, "announcement job"):
+                generator.overlay(text)
 
     def test_missing_or_ambiguous_placement_is_refused(self):
         for text in [BASE.replace('      - name: "Upload artifacts"\n', ''), BASE.replace('      - name: "Upload artifacts"\n', '      - name: "Upload artifacts"\n' * 2), BASE.replace('  build-global-artifacts:\n', '')]:

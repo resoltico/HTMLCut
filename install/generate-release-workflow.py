@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Generate cargo-dist's workflow with the required pre-upload qualification."""
+"""Generate cargo-dist's workflow with installer qualification and public verification."""
 import argparse
 from pathlib import Path
 import os
@@ -13,6 +13,25 @@ import tempfile
 QUALIFICATION = '''      - name: Qualify the exact installer release artifacts
         shell: bash
         run: python3 install/qualify-release.py target/distrib
+'''
+
+
+PUBLIC_SMOKE = '''  public-install:
+    name: Smoke-test the public installer
+    needs: [plan, host]
+    if: ${{ needs.host.result == 'success' && !contains(needs.plan.outputs.tag, '-') }}
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - env:
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: sh install/smoke-public.sh "$GITHUB_REPOSITORY" "$TAG" htmlcut
+
 '''
 
 
@@ -32,6 +51,10 @@ def overlay(text: str) -> str:
         raise ValueError("Expected one upstream cargo-dist workflow license notice")
     job = job.replace(marker, QUALIFICATION + marker, 1)
     generated = text[:start] + job + text[end:]
+    announce = "  announce:\n"
+    if generated.count(announce) != 1 or "  public-install:\n" in generated:
+        raise ValueError("Expected one unmodified cargo-dist announcement job")
+    generated = generated.replace(announce, PUBLIC_SMOKE + announce, 1)
     notice = (
         "# SPDX-License-Identifier: (MIT OR Apache-2.0) AND AGPL-3.0-only\n"
         "# HTMLCut qualification overlay: Copyright (c) 2026 Ervins Strauhmanis.\n"
