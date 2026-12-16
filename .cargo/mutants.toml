@@ -1,4 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-only
+# The libFuzzer binaries use test = false. CI runs them with cargo-fuzz.
+exclude_globs = ["fuzz/fuzz_targets/**"]
+
 exclude_re = [
     # Selector diagnostics retain the source text, and matching supplies no bloom filter.
     'crates/htmlcut-core/src/css\.rs:.*<impl ToCss for (CssString|CssLocalName)>::to_css',

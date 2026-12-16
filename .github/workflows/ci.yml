@@ -17,7 +17,9 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ci-${{ github.ref }}-${{ (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'extended' || 'standard' }}
+  group: >-
+    ci-${{ github.ref }}-${{ github.event_name == 'workflow_dispatch' && inputs.mutation_workers == '1' && 'extended-serial' ||
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && 'extended' || 'standard' }}
   cancel-in-progress: true
 env:
   CARGO_TERM_COLOR: always
