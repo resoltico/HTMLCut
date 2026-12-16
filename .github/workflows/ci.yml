@@ -8,6 +8,12 @@ on:
   schedule:
     - cron: '17 3 * * 1'
   workflow_dispatch:
+    inputs:
+      mutation_workers:
+        description: Workers per Linux workspace mutation shard
+        type: choice
+        default: '2'
+        options: ['1', '2']
 permissions:
   contents: read
 concurrency:
@@ -156,24 +162,45 @@ jobs:
       - uses: taiki-e/install-action@6b1983e84476c97f6b18dcdbcd440e2c7b9cb579 # v2.91.0
         with: { tool: 'cargo-mutants@${{ env.CARGO_MUTANTS_VERSION }}' }
       - name: Test a workspace mutation shard
+        id: workspace-mutation
         if: matrix.shard != 'conformance'
         env:
           SHARD_INDEX: ${{ matrix.shard }}
-          MUTATION_JOBS: ${{ strategy.job-total }}
-        run: >-
-          cargo mutants --workspace --exclude 'crates/htmlcut-conformance/**'
-          --exclude-re windows_device --shard "$SHARD_INDEX/$((MUTATION_JOBS - 1))"
-          --sharding round-robin
-          --timeout-multiplier 5 -j 2 --cargo-arg=--locked
+          MATRIX_JOBS: ${{ strategy.job-total }}
+          MUTATION_WORKERS: ${{ inputs.mutation_workers || '2' }}
+        run: |
+          df -h . "${TMPDIR:-/tmp}"
+          /usr/bin/time -v cargo mutants --workspace --exclude 'crates/htmlcut-conformance/**' \
+            --exclude-re windows_device --shard "$SHARD_INDEX/$((MATRIX_JOBS - 1))" \
+            --sharding round-robin \
+            --timeout-multiplier 5 -j "$MUTATION_WORKERS" --cargo-arg=--locked
       - name: Test conformance helper mutations against their consumers
+        id: conformance-mutation
         if: matrix.shard == 'conformance'
         # cargo-mutants times the helper alone for this filtered baseline.
         run: >-
           cargo mutants -p htmlcut-conformance --test-workspace=true
           --minimum-test-timeout 120 --timeout-multiplier 5 -j 2 --cargo-arg=--locked
+      - name: Summarize mutation results
+        if: always()
+        shell: bash
+        env:
+          WORKSPACE_OUTCOME: ${{ steps.workspace-mutation.outcome }}
+          CONFORMANCE_OUTCOME: ${{ steps.conformance-mutation.outcome }}
+        run: |
+          df -h . "${TMPDIR:-/tmp}"
+          {
+            if [ -f mutants.out/outcomes.json ] && jq -e '.end_time != null and .total_mutants > 0' mutants.out/outcomes.json >/dev/null; then
+              jq -r '"Mutation report: \(.total_mutants) tested, \(.caught) caught, \(.missed) missed, \(.timeout) timed out, \(.unviable) unviable."' mutants.out/outcomes.json
+            else
+              echo "Incomplete mutation report (workspace: $WORKSPACE_OUTCOME, conformance: $CONFORMANCE_OUTCOME)."
+              exit 1
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with: { name: 'mutants-${{ matrix.shard }}', path: mutants.out, retention-days: 14 }
+        name: Upload mutation report
+        with: { name: 'mutants-${{ matrix.shard }}', path: mutants.out, retention-days: 14, if-no-files-found: error }
   mutants-windows:
     runs-on: windows-2022
     timeout-minutes: 30
@@ -217,15 +244,40 @@ jobs:
     needs: [check, test, panic-abort, fuzz-smoke, mutants, mutants-windows, fuzz]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      actions: read
     steps:
       - name: Require all applicable CI jobs to pass
         env:
-          CHECKS_PASSED: >-
-            ${{ needs.check.result == 'success' &&
-                needs.test.result == 'success' &&
-                needs.panic-abort.result == 'success' &&
-                needs.fuzz-smoke.result == 'success' &&
-                needs.mutants-windows.result == 'success' &&
-                (needs.mutants.result == 'success' || needs.mutants.result == 'skipped') &&
-                (needs.fuzz.result == 'success' || needs.fuzz.result == 'skipped') }}
-        run: test "$CHECKS_PASSED" = true
+          NEEDS: ${{ toJSON(needs) }}
+          EXTENDED: ${{ github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' }}
+        run: |
+          failures=$(jq -r --arg extended "$EXTENDED" '
+            to_entries[]
+            | (if $extended == "false" and (.key == "mutants" or .key == "fuzz")
+               then "skipped" else "success" end) as $expected
+            | select(.value.result != $expected)
+            | "\(.key) finished with \(.value.result) (expected \($expected))."
+          ' <<<"$NEEDS")
+          if [ -n "$failures" ]; then
+            printf '%s\n' "$failures" | tee -a "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+      - name: List unsuccessful jobs and mutation report availability
+        if: failure()
+        continue-on-error: true
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs?filter=latest&per_page=100" \
+            --jq '.jobs[]
+              | select(.name != "Check" and .status == "completed"
+                       and .conclusion != "success" and .conclusion != "skipped")
+              | "- [\(.name)](\(.html_url)): \(.conclusion)"
+                + (if (.name | startswith("mutants ("))
+                   then ", mutation report: "
+                     + (if any(.steps[]?; .name == "Summarize mutation results" and .conclusion == "success")
+                        then "complete" else "incomplete" end)
+                     + ", upload: " + ([.steps[]? | select(.name == "Upload mutation report") | .conclusion][0] // "missing")
+                   else "" end)' | tee -a "$GITHUB_STEP_SUMMARY"

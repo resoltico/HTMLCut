@@ -202,6 +202,7 @@ fn feed(
     while !remaining.is_empty() {
         clock.check()?;
         let end = utf8_feed_end(remaining, chunk);
+        debug_assert!(end > 0, "a nonempty UTF-8 feed must advance");
         parser.process(StrTendril::from_slice(&remaining[..end]));
         remaining = &remaining[end..];
         if let Some(error) = parser.tokenizer.sink.sink.refusal() {
@@ -259,7 +260,10 @@ fn decode(source: Input<'_>, clock: &Clock) -> Result<(String, &'static Encoding
         consumed += read;
         match result {
             DecoderResult::InputEmpty if last => return Ok((output, encoding.output_encoding())),
-            DecoderResult::InputEmpty | DecoderResult::OutputFull => (),
+            DecoderResult::InputEmpty => {
+                debug_assert_eq!(consumed, end, "the decoder exhausted this chunk");
+            }
+            DecoderResult::OutputFull => (),
             DecoderResult::Malformed(length, after) => {
                 let offset = skip + consumed - usize::from(length) - usize::from(after);
                 return Err(Error::UndecodableInput {
@@ -291,6 +295,7 @@ enum PrescanCharset {
 fn prescan_meta(bytes: &[u8]) -> Option<&'static Encoding> {
     let mut position = 0;
     while position < bytes.len() {
+        let start = position;
         let tail = &bytes[position..];
         if tail.starts_with(b"<!--") {
             position += tail.windows(3).position(|v| v == b"-->")? + 3;
@@ -342,16 +347,17 @@ fn prescan_meta(bytes: &[u8]) -> Option<&'static Encoding> {
                     || (*c == b'/' && tail.get(2).is_some_and(u8::is_ascii_alphabetic))
             })
         {
-            position += 1;
             while position < bytes.len() && !space(bytes[position]) && bytes[position] != b'>' {
                 position += 1;
             }
             attributes(bytes, &mut position)?;
         } else if tail.starts_with(b"<!") || tail.starts_with(b"</") || tail.starts_with(b"<?") {
-            position += tail.iter().position(|c| *c == b'>')? + 1;
+            let ignored = tail.split_inclusive(|&c| c == b'>').next().unwrap();
+            position += ignored.len();
         } else {
             position += 1;
         }
+        debug_assert!(position > start, "the encoding prescan must advance");
     }
     None
 }
@@ -418,7 +424,12 @@ fn content_encoding(bytes: &[u8]) -> Option<&'static Encoding> {
         let offset = rest
             .windows(7)
             .position(|v| v.eq_ignore_ascii_case(b"charset"))?;
-        rest = &rest[offset + 7..];
+        let after_charset = &rest[offset + 7..];
+        debug_assert!(
+            after_charset.len() < rest.len(),
+            "the encoding label scan must advance"
+        );
+        rest = after_charset;
         while rest.first().is_some_and(|c| space(*c)) {
             rest = &rest[1..];
         }
@@ -581,7 +592,8 @@ mod tests {
     }
     #[test]
     fn twenty_million_elements_stop_at_incremental_default_node_admission() {
-        let input = "<a>".repeat(20_000_000);
+        let element = "<a>";
+        let input = element.repeat(20_000_000);
         let limits = TestOptions {
             time_limit: None,
             ..TestOptions::default()
@@ -594,13 +606,18 @@ mod tests {
             ),
             Default::default(),
         );
-        let error = feed(
-            &mut parser,
-            &input,
-            CHUNK_BYTES,
-            &Clock::new(limits.time_limit).unwrap(),
-        )
-        .unwrap_err();
+        let checks = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        // Each token creates one node until the parser refuses further nodes.
+        // Allow the chunk that crosses the limit and a spare checkpoint.
+        let maximum_feeds = element.len() * limits.max_nodes / CHUNK_BYTES + 2;
+        let clock = Clock::testing(move || {
+            assert!(
+                checks.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < maximum_feeds,
+                "parser kept reading after the node budget should have stopped it"
+            );
+            Ok(())
+        });
+        let error = feed(&mut parser, &input, CHUNK_BYTES, &clock).unwrap_err();
         assert_eq!(
             serde_json::to_value(&error).unwrap()["limit"].as_str(),
             Some("nodes")
@@ -609,12 +626,7 @@ mod tests {
             serde_json::to_value(&error).unwrap().get("bound").cloned(),
             Some(limits.max_nodes.into())
         );
-        let observed = parser.tokenizer.sink.sink.node_count();
-        assert_eq!(observed, limits.max_nodes);
-        assert!(
-            observed < limits.max_nodes + CHUNK_BYTES / 3 + 4,
-            "observed {observed}"
-        );
+        assert_eq!(parser.tokenizer.sink.sink.node_count(), limits.max_nodes);
     }
     #[test]
     fn depth_boundary_and_detached_node_admission_are_real() {
@@ -685,6 +697,10 @@ mod tests {
             ),
             (
                 b"<meta charset=unknown><meta charset=windows-1252>",
+                Some(WINDOWS_1252),
+            ),
+            (
+                b"<meta charset=unknown data-tail='<meta charset=utf-8>'><meta charset=windows-1252>",
                 Some(WINDOWS_1252),
             ),
             (b"<meta charset=utf-8 charset=windows-1252>", Some(UTF_8)),
@@ -871,6 +887,17 @@ mod tests {
         ] {
             assert_eq!(prescan(bytes), expected, "{bytes:?}");
         }
+    }
+
+    #[test]
+    fn attribute_scan_consumes_the_tag_terminator() {
+        let tag = b"<meta charset=windows-1252><p>";
+        let mut position = b"<meta".len();
+        assert_eq!(
+            attributes(tag, &mut position),
+            Some(vec![(b"charset".to_vec(), b"windows-1252".to_vec())])
+        );
+        assert_eq!(&tag[position..], b"<p>");
     }
 
     #[test]

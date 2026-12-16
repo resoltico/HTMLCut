@@ -97,20 +97,20 @@ pub(crate) enum NonTSPseudoClass {}
 
 impl parser::NonTSPseudoClass for NonTSPseudoClass {
     fn is_active_or_hover(&self) -> bool {
-        false
+        match *self {}
     }
 
     fn is_user_action_state(&self) -> bool {
-        false
+        match *self {}
     }
 }
 
 impl ToCss for NonTSPseudoClass {
-    fn to_css<W>(&self, dest: &mut W) -> fmt::Result
+    fn to_css<W>(&self, _dest: &mut W) -> fmt::Result
     where
         W: fmt::Write,
     {
-        dest.write_str("")
+        match *self {}
     }
 }
 
@@ -121,11 +121,11 @@ pub(crate) enum PseudoElement {}
 impl parser::PseudoElement for PseudoElement {}
 
 impl ToCss for PseudoElement {
-    fn to_css<W>(&self, dest: &mut W) -> fmt::Result
+    fn to_css<W>(&self, _dest: &mut W) -> fmt::Result
     where
         W: fmt::Write,
     {
-        dest.write_str("")
+        match *self {}
     }
 }
 
@@ -143,10 +143,13 @@ mod tests {
             "input:checked",
             "input:disabled",
             "a:link",
+            "a:any-link",
             "a:visited",
             "p:lang(en)",
             "p::before",
             "p::after",
+            "::slotted(p)",
+            "::part(label)",
             "p[data-note='original spelling']:hover",
         ] {
             let input = serde_json::json!({"select": selector}).to_string();

@@ -91,6 +91,28 @@ mod tests {
     use super::*;
 
     #[test]
+    fn bounded_reads_batch_large_inputs() {
+        let body = vec![b'x'; 128 * 1024];
+        struct Counted<'a> {
+            reader: io::Cursor<&'a [u8]>,
+            calls: usize,
+        }
+        impl Read for Counted<'_> {
+            fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+                self.calls += 1;
+                self.reader.read(buffer)
+            }
+        }
+        let mut reader = Counted {
+            reader: io::Cursor::new(body.as_slice()),
+            calls: 0,
+        };
+        let result = bounded(&mut reader, "-", body.len(), false, &Stop::none()).unwrap();
+        assert_eq!(result, body);
+        assert!(reader.calls <= 4, "{} reads for 128 KiB", reader.calls);
+    }
+
+    #[test]
     fn bounded_retries_interrupted_reads_and_propagates_other_errors() {
         struct ReadThenRetry(Option<io::ErrorKind>, io::Cursor<&'static [u8]>);
 

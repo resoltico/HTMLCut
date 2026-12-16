@@ -436,32 +436,37 @@ impl Compiler<'_> {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn oversized_typed_selectors_refuse_before_encoding_work() {
+    fn typed_selectors_preflight_only_above_the_byte_bound() {
         use std::sync::{
             Arc,
             atomic::{AtomicUsize, Ordering},
         };
-        let checks = Arc::new(AtomicUsize::new(0));
-        let observed = checks.clone();
-        let context = crate::stop::Clock::testing(move || {
-            observed.fetch_add(1, Ordering::Relaxed);
-            Ok(())
-        });
-        let query = crate::test_support::QueryFixture {
-            select: "\\".repeat(super::MAX_CONTRACT_BYTES + 1),
-            read: "text".into(),
-            cardinality: crate::Match::One,
-        };
-        let error = crate::test_support::compile_query(&query, &context)
-            .err()
-            .unwrap();
-        assert_eq!(error.code(), crate::ErrorCode::InvalidContract);
-        // Allow ordinary admission checks. Escaping this input before refusing
-        // would require hundreds of the context's 1024-iteration checkpoints.
-        assert!(
-            checks.load(Ordering::Relaxed) < 16,
-            "oversized typed selector reached encoding work"
-        );
+        for size in [Contract::MAX_BYTES, Contract::MAX_BYTES + 1] {
+            let select = "\\".repeat(size);
+            for spec in [
+                NodeSpec::Selector(select.clone()),
+                NodeSpec::Node(Box::new(NodeObject {
+                    select: Some(select.clone()),
+                    ..Default::default()
+                })),
+            ] {
+                let checks = Arc::new(AtomicUsize::new(0));
+                let observed = checks.clone();
+                let stop = Stop::testing(move || {
+                    observed.fetch_add(1, Ordering::Relaxed);
+                    Ok(())
+                });
+                let error = Contract::compile(&spec, &stop).err().unwrap();
+                assert_eq!(error.code(), ErrorCode::InvalidContract);
+                // At the preflight boundary, JSON escaping still takes the
+                // encoded contract above its byte limit.
+                assert_eq!(
+                    checks.load(Ordering::Relaxed) < 16,
+                    size > Contract::MAX_BYTES,
+                    "unexpected encoding work for {size} bytes"
+                );
+            }
+        }
     }
     use super::*;
     use crate::ErrorCode;
@@ -541,6 +546,39 @@ mod tests {
                 .push(serde_json::json!("p"));
             refused(value, "32");
         }
+    }
+    #[test]
+    fn shorthand_predicates_use_their_selector_and_report_invalid_types() {
+        let error = compile(serde_json::json!({"expect":[false]}))
+            .err()
+            .unwrap();
+        assert_eq!(error.code(), ErrorCode::InvalidContract);
+        assert!(
+            error
+                .to_string()
+                .contains("a selector string or a predicate object")
+        );
+
+        let options = TestOptions::default();
+        let stop = Stop::none();
+        let document = parse_fixture(
+            DocumentFixture::new(b"<p><b>keep</b></p><p>drop</p>"),
+            &options.preparation(),
+            &stop,
+        )
+        .unwrap();
+        let contract = compile(serde_json::json!({"select":"p","where":["b"]})).unwrap();
+        assert_eq!(
+            document
+                .extract(
+                    &contract,
+                    crate::ExportFormat::Json,
+                    &options.execution(),
+                    &stop
+                )
+                .unwrap(),
+            crate::Value::String("keep".into())
+        );
     }
     #[test]
     fn selector_bytes_syntax_and_matching_depth_have_negative_controls() {

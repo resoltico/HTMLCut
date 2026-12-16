@@ -63,6 +63,45 @@ fn directories_are_refused_without_staging() {
     assert_eq!(e["error"], "output_unwritable");
     stages(root.path());
 }
+#[test]
+fn relative_output_uses_the_working_directory() {
+    let root = tempfile::tempdir().unwrap();
+    let page = page(root.path());
+    let o = support::command()
+        .current_dir(root.path())
+        .args(["get", "p"])
+        .arg(page)
+        .args(["-o", "result"])
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{o:?}");
+    assert_eq!(fs::read(root.path().join("result")).unwrap(), b"\"x\"\n");
+    stages(root.path());
+}
+
+#[cfg(unix)]
+#[test]
+fn output_paths_preserve_metadata_errors() {
+    let root = tempfile::tempdir().unwrap();
+    let page = page(root.path());
+    let loop_path = root.path().join("loop");
+    symlink(&loop_path, &loop_path);
+    for destination in [loop_path, page.join("result")] {
+        let expected = fs::metadata(&destination).unwrap_err();
+        let o = support::command()
+            .args(["get", "p"])
+            .arg(&page)
+            .arg("-o")
+            .arg(&destination)
+            .output()
+            .unwrap();
+        assert_eq!(o.status.code(), Some(5));
+        let error: serde_json::Value = serde_json::from_slice(&o.stderr).unwrap();
+        assert_eq!(error["error"], "output_unwritable");
+        assert_eq!(error["detail"], expected.to_string());
+    }
+    stages(root.path());
+}
 #[cfg(unix)]
 fn symlink(target: &Path, link: &Path) {
     std::os::unix::fs::symlink(target, link).unwrap();
