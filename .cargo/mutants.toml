@@ -1,0 +1,19 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# The libFuzzer binaries use test = false. CI runs them with cargo-fuzz.
+exclude_globs = ["fuzz/fuzz_targets/**"]
+
+exclude_re = [
+    # Selector diagnostics retain the source text, and matching supplies no bloom filter.
+    'crates/htmlcut-core/src/css\.rs:.*<impl ToCss for (CssString|CssLocalName)>::to_css',
+    'crates/htmlcut-core/src/css\.rs:.*<impl PrecomputedHash for CssLocalName>::precomputed_hash',
+    # The static selector grammar has no browser state or shadow DOM.
+    # The dependency's required trait hooks cannot affect supported matching.
+    'crates/htmlcut-core/src/css\.rs:.*<impl parser::NonTSPseudoClass for NonTSPseudoClass>::(is_active_or_hover|is_user_action_state)',
+    'crates/htmlcut-core/src/css\.rs:.*<impl ToCss for (NonTSPseudoClass|PseudoElement)>::to_css',
+    'crates/htmlcut-core/src/dom/matching\.rs:.*<impl Element for ElementRef.*>::(is_link|is_html_slot_element|has_custom_state|is_part|imported_part|is_pseudo_element|match_non_ts_pseudo_class|match_pseudo_element)',
+    # Treating a parentless node as a shadow child still yields no host.
+    'crates/htmlcut-core/src/dom/matching\.rs:.*<impl Element for ElementRef.*>::parent_node_is_shadow_root',
+    # serde_json::deserialize_any dispatches every JSON kind this visitor accepts
+    # and reports malformed JSON itself. It never uses this required formatter.
+    'crates/htmlcut-core/src/json\.rs:.*<impl Visitor.* for Seed>::expecting',
+]

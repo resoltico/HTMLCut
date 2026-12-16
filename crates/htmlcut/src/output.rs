@@ -44,8 +44,20 @@ fn file(path: &Path, bytes: &[u8]) -> io::Result<()> {
     if device(path) {
         return direct(&mut OpenOptions::new().write(true).open(path)?, bytes);
     }
-    let metadata = match fs::metadata(path) {
-        Ok(m) => Some(m),
+    let metadata = match fs::symlink_metadata(path) {
+        Ok(m) => {
+            if !m.is_symlink() {
+                Some(m)
+            } else {
+                match fs::metadata(path) {
+                    Ok(target) => Some(target),
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                        return Err(io::Error::other("dangling symbolic link"));
+                    }
+                    Err(e) => return Err(e),
+                }
+            }
+        }
         Err(e) if e.kind() == io::ErrorKind::NotFound => None,
         Err(e) => return Err(e),
     };
@@ -59,24 +71,13 @@ fn file(path: &Path, bytes: &[u8]) -> io::Result<()> {
         if !meta.is_file() {
             return direct(&mut OpenOptions::new().write(true).open(path)?, bytes);
         }
-    } else {
-        match fs::symlink_metadata(path) {
-            Ok(m) if m.file_type().is_symlink() => {
-                return Err(io::Error::other("dangling symbolic link"));
-            }
-            Err(e) if e.kind() != io::ErrorKind::NotFound => return Err(e),
-            _ => (),
-        }
     }
     let target = if metadata.is_some() {
         fs::canonicalize(path)?
     } else {
         path.to_owned()
     };
-    let parent = target
-        .parent()
-        .filter(|p| !p.as_os_str().is_empty())
-        .unwrap_or_else(|| Path::new("."));
+    let parent = target.parent().unwrap_or_else(|| Path::new("."));
     let mut builder = tempfile::Builder::new();
     builder.prefix(".htmlcut-");
     #[cfg(unix)]

@@ -46,6 +46,12 @@ cargo mutants -p htmlcut-conformance --test-workspace=true \
 
 Scheduled and manually dispatched CI divide the first command into shards, publish a report for each shard and run the second command once. The helper's mutants run against the workspace because both the CLI and core tests use its assertions. The timeout floor accounts for the workspace suite running longer than the helper-only baseline. A native Windows job tests the `windows_device` mutants on every CI run. Review survivors and timeouts as a human release step. The full mutation and longer fuzz campaigns run separately from ordinary push and pull request CI.
 
+The CI job summaries show completed mutation totals and flag missing reports. Start with the failed job links in **Check** and use the shard artifact's `outcomes.json` to distinguish survivors, timeouts and unviable mutants. For a repeat timeout, compare the affected test in the baseline and mutant logs before changing the timeout.
+
+For repeated runner loss, dispatch **CI** twice. Select one Linux mutation worker for one run and two for the other. Their separate concurrency groups let both runs finish. Confirm both used the same commit, then compare the same shard on equivalent runner images. Record wall time, peak RSS from GNU time, the runner-wide `vmstat` samples and available disk from the before-and-after snapshots. The samples can show memory or CPU pressure even if a shard stops before writing its report.
+
+The [mutation configuration](.cargo/mutants.toml) excludes selector dependency hooks outside the [supported static selector contract](docs/contract.md#selectors-and-patterns). Revisit those exclusions when adding selector serialization, ancestor filtering, browser state or shadow DOM. CI runs the [libFuzzer targets](fuzz/README.md) with `cargo-fuzz`; the targets are outside the mutation campaign because `cargo test` does not execute them.
+
 ## Delivered binaries and packaging
 
 ```sh
