@@ -54,6 +54,23 @@ def retain_release_artifacts(text: str) -> str:
         "        run: cp -R target/distrib artifacts\n" + host_step,
         1,
     )
+    notes_environment = '          ANNOUNCEMENT_BODY:'
+    if host.count(notes_environment) != 1:
+        raise ValueError("Expected the unmodified host release-note environment")
+    host = host.replace(notes_environment, "          RELEASE_TAG: ${{ needs.plan.outputs.tag }}\n" + notes_environment, 1)
+    if host.count("      - name: Attest\n") != 1 or host.count('echo "$ANNOUNCEMENT_BODY" > $RUNNER_TEMP/notes.txt') != 1:
+        raise ValueError("Expected the unmodified host attestation and release notes")
+    host = host.replace(
+        "      - name: Attest\n",
+        "      - name: Select the qualified public Linux archives\n"
+        "        run: python3 install/linux_assets.py publish artifacts\n"
+        "      - name: Attest\n",
+        1,
+    ).replace(
+        'echo "$ANNOUNCEMENT_BODY" > $RUNNER_TEMP/notes.txt',
+        "printf '%s\\n' \"$ANNOUNCEMENT_BODY\" | python3 install/linux_assets.py notes \"$RELEASE_TAG\" > \"$RUNNER_TEMP/notes.txt\"",
+        1,
+    )
     text = text[:host_start] + host + text[host_end:]
     for action, setting in (
         ("download-artifact", "digest-mismatch: error"),
@@ -80,6 +97,10 @@ def overlay(text: str) -> str:
     upstream_license = "# SPDX-License-Identifier: MIT or Apache-2.0\n"
     if text.count(upstream_license) != 1:
         raise ValueError("Expected one upstream cargo-dist workflow license notice")
+    global_manifest = "            ${{ env.BUILD_MANIFEST_NAME }}"
+    if job.count(global_manifest) != 1:
+        raise ValueError("Expected the global artifact manifest in its upload")
+    job = job.replace(global_manifest, global_manifest + "\n            target/distrib/public-linux/", 1)
     job = job.replace(marker, QUALIFICATION + marker, 1)
     generated = text[:start] + job + text[end:]
     announce = "  announce:\n"

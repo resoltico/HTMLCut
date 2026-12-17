@@ -64,7 +64,7 @@ cargo build --release -p htmlcut --locked
 
 The executable is `target/release/htmlcut` (`htmlcut.exe` on Windows). Rustup uses [rust-toolchain.toml](rust-toolchain.toml); [Cargo.toml](Cargo.toml) declares the minimum supported Rust version.
 
-Release targets are macOS arm64 and x86_64, Linux x86_64 musl and Windows x86_64 MSVC. Apple release builds target macOS 12; native CI does not establish execution on every older OS version. Source builds work wherever Rust and the dependencies build. Windows source builds need the MSVC C++ build tools; Unix builds need the native linker; fuzz tooling also needs a C++ compiler.
+Release targets are macOS arm64 and x86_64, Linux x86_64 and ARM64 musl and Windows x86_64 MSVC. Apple release builds target macOS 12; native CI does not establish execution on every older OS version. Source builds work wherever Rust and the dependencies build. Windows source builds need the MSVC C++ build tools; Unix builds need the native linker; fuzz tooling also needs a C++ compiler.
 
 ## Workflow
 

@@ -60,7 +60,7 @@ HTMLCUT_TEST_BINARY=target/release/htmlcut cargo test -p htmlcut --locked
 cargo package --locked -p htmlcut-core -p htmlcut
 ```
 
-`HTMLCUT_TEST_BINARY` accepts an absolute path or a path relative to the workspace root. Native CI repeats conformance against release-built executables on the same four runners/targets as dist. Archive building uses dist’s pre-build setup hook; native CI qualifies local archives and their installers in addition to executable conformance. A host run does not verify the other targets or the exact archives built by the release workflow.
+`HTMLCUT_TEST_BINARY` accepts an absolute path or a path relative to the workspace root. Native CI repeats conformance against release-built executables on the same five runners and targets as dist. Archive building uses dist’s pre-build setup hook; native CI qualifies local archives and their installers in addition to executable conformance. A host run does not verify the other targets or the exact archives built by the release workflow.
 
 The conformance helper is an unversioned path dev-dependency omitted from published manifests. cargo-deny's `allow-wildcard-paths` exception applies only to private/dev paths; registry and public production wildcards remain denied. Crate unit tests are self-contained; repository documentation/corpus checks live in integration tests excluded from the published packages.
 
@@ -150,13 +150,24 @@ dist build --artifacts=local --target aarch64-apple-darwin
 
 Use the native target from `dist-workspace.toml` on Linux, Intel macOS or Windows.
 Global artifact construction runs on Linux after assembling all local artifacts;
-its strict qualification step requires
-`target/distrib/htmlcut-x86_64-unknown-linux-musl.tar.gz`, the final `sha256.sum`
-consumed by end-user installers, and PowerShell 7 (`pwsh`) for portable checks. A local
-macOS or Windows build should select `--artifacts=local`.
+its qualification step checks the original checksums, verifies the ELF CPU and
+static linkage of both Linux packages with `readelf` from binutils, and retains the
+short-named archives and their final checksums for publication. It runs the
+installer suite with the exact x86-64 Linux package and uses PowerShell 7
+(`pwsh`) for portable checks. A local macOS or Windows build should select
+`--artifacts=local`.
 
 To qualify a local native archive, put that archive and its original `.sha256` sidecar or
 `sha256.sum` in a fresh directory, then add checksum-bound source installers:
+
+On Linux, convert the original cargo-dist files before staging the installers.
+For example, for x86-64:
+
+```sh
+python3 install/linux_assets.py prepare /absolute/raw/release /absolute/fresh/release --target x86_64-unknown-linux-musl
+```
+
+Use `aarch64-unknown-linux-musl` on ARM64. Then run:
 
 ```sh
 python3 install/prepare-test-release.py /absolute/fresh/release
