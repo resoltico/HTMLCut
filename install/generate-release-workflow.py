@@ -35,6 +35,37 @@ PUBLIC_SMOKE = '''  public-install:
 '''
 
 
+def retain_release_artifacts(text: str) -> str:
+    """Keep immutable inputs in the originating run, and download the host set once."""
+    host_start = text.index("  host:\n")
+    host_end = text.index("  announce:\n", host_start)
+    host = text[host_start:host_end]
+    host_step = "      - id: host\n"
+    manifest_upload = '      - name: "Upload dist-manifest.json"\n'
+    cleanup = "      - name: Cleanup\n"
+    if any(host.count(marker) != 1 for marker in (host_step, manifest_upload, cleanup)):
+        raise ValueError("Expected the unmodified host download, manifest upload and cleanup")
+    if 'actions/download-artifact@' not in host.split(manifest_upload, 1)[1].split(cleanup, 1)[0]:
+        raise ValueError("Expected cargo-dist's second host download after its manifest upload")
+    host = host[:host.index(manifest_upload)] + host[host.index(cleanup):]
+    host = host.replace(
+        host_step,
+        "      - name: Preserve the downloaded release asset bytes for publication\n"
+        "        run: cp -R target/distrib artifacts\n" + host_step,
+        1,
+    )
+    text = text[:host_start] + host + text[host_end:]
+    for action, setting in (
+        ("download-artifact", "digest-mismatch: error"),
+        ("upload-artifact", "retention-days: 30"),
+    ):
+        pattern = rf"(        uses: actions/{action}@[^\n]+\n        with:\n)"
+        text, changes = re.subn(pattern, rf"\g<1>          {setting}\n", text)
+        if changes != {"download-artifact": 5, "upload-artifact": 4}[action]:
+            raise ValueError(f"Unexpected retained artifact steps for {action}: {changes}")
+    return text
+
+
 def overlay(text: str) -> str:
     start = text.find("  build-global-artifacts:\n")
     if start < 0 or text.count("  build-global-artifacts:\n") != 1:
@@ -54,6 +85,7 @@ def overlay(text: str) -> str:
     announce = "  announce:\n"
     if generated.count(announce) != 1 or "  public-install:\n" in generated:
         raise ValueError("Expected one unmodified cargo-dist announcement job")
+    generated = retain_release_artifacts(generated)
     generated = generated.replace(announce, PUBLIC_SMOKE + announce, 1)
     notice = (
         "# SPDX-License-Identifier: (MIT OR Apache-2.0) AND AGPL-3.0-only\n"

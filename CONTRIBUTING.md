@@ -76,6 +76,13 @@ Before tagging, configure crates.io trusted publishing for both `htmlcut-core` a
 4. Confirm the public release and its qualified assets before registry publication. For a stable release, check the public installer smoke job.
 5. If tag publication did not start `Publish crates`, dispatch that workflow with the release tag as its ref. It requires the tag to match the workspace version and publishes core before CLI.
 
+For a runner assignment or artifact download failure, re-run the specific job
+in that Release run. Successful producer jobs keep their artifacts for 30 days.
+The host checks download digests and publishes from one preserved copy of the
+qualified files. If GitHub already has a release for the tag, inspect its source
+and uploaded digests before taking further publication action.
+
+
 GitHub-token-created tags do not trigger another tag-push workflow. The explicit
 registry dispatch supports this release sequence; an explicit tag push also
 triggers registry publication. Registry checks refuse an existing package whose
