@@ -7,8 +7,11 @@ Notable changes to this project are documented in this file. The format is based
 ### Action required
 
 - Use Rust 1.100.1 or later to build HTMLCut from source.
+- Update Linux download URLs to the short musl archive names and refresh saved installers before updating. [Manual archives](docs/INSTALL.md#manual-archives)
 
 ### Changes
+
+- Install HTMLCut on Linux ARM64. Both Linux release architectures use statically linked musl. [Installation](docs/INSTALL.md)
 
 - The [quick install](README.md#install) leaves no installer file after success on macOS, Linux or Windows. Save the installer separately for offline uninstall.
 - The installers show the exact executable and planned PATH changes on install and uninstall. [Installation](docs/INSTALL.md)

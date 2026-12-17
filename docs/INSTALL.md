@@ -122,8 +122,9 @@ entry using the SHA-256 commands under [manual archives](#manual-archives).
 their source commit; checkout scripts link to the current `main` guide.
 
 Supported release targets are macOS 12 or later on Apple Silicon and Intel,
-Linux x86-64 musl, and Windows x86-64 MSVC. Native CPU selection handles translated
-Mac shells. Linux ARM64 and Windows ARM64 are not shipped release targets.
+Linux x86-64 and ARM64 with statically linked musl, and Windows x86-64 MSVC.
+Native CPU selection handles translated Mac shells. Windows ARM64 is outside the
+release target set.
 Candidate execution checks the local runtime; it does not establish support for
 every older OS version or override execution policy.
 
@@ -279,6 +280,12 @@ records; use Cargo to manage a Cargo installation, or choose another directory.
 See [source-build prerequisites](../README.md#install).
 
 ## Manual archives
+
+Linux downloads use `htmlcut-linux-musl-x64.tar.gz` and
+`htmlcut-linux-musl-arm64.tar.gz`. The Rust target triple stays in the build
+configuration. Earlier releases use the names shown on their release pages.
+Use the installer published with the release you choose.
+
 
 Download the native archive and `sha256.sum` from the same
 [release](https://github.com/resoltico/HTMLCut/releases). Compare its SHA-256 with

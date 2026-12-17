@@ -43,7 +43,9 @@ jobs:
       - name: "Upload artifacts"
         uses: actions/upload-artifact@v7
         with:
-          path: target/distrib/
+          path: |
+            target/distrib/
+            ${{ env.BUILD_MANIFEST_NAME }}
   # Determines if we should publish/announce
   host:
       - name: Install cached dist
@@ -66,6 +68,12 @@ jobs:
           pattern: artifacts-*
       - name: Cleanup
         run: rm -f artifacts/*-dist-manifest.json
+      - name: Attest
+        run: attest
+      - name: Write notes
+        env:
+          ANNOUNCEMENT_BODY: fixture
+        run: echo "$ANNOUNCEMENT_BODY" > $RUNNER_TEMP/notes.txt
   announce:
 '''
 
@@ -102,6 +110,9 @@ class WorkflowGenerationTests(unittest.TestCase):
         self.assertNotIn("actions/upload-artifact", host)
         self.assertLess(host.index("cp -R target/distrib artifacts"), host.index("dist host"))
         self.assertEqual(output.count("retention-days: 30"), 4)
+        self.assertIn("target/distrib/public-linux/", output)
+        self.assertLess(host.index("linux_assets.py publish"), host.index("name: Attest"))
+        self.assertIn("linux_assets.py notes", host)
         with self.assertRaisesRegex(ValueError, "Unexpected retained artifact steps"):
             generator.overlay(BASE.replace("actions/download-artifact@", "other/download@", 1))
 

@@ -50,7 +50,7 @@ class SourceArchiveTests(unittest.TestCase):
             source = root / "install"
             source.mkdir(parents=True)
             originals = Path(__file__).resolve().parent
-            for name in ["prepare-release.py", "prepare-installers.py", "prepare-test-release.py", "qualify-release.py", "source-archive.py"]:
+            for name in ["prepare-release.py", "prepare-installers.py", "prepare-test-release.py", "qualify-release.py", "linux_assets.py", "source-archive.py"]:
                 shutil.copyfile(originals / name, source / name)
             (source / "install.sh").write_text("docs_revision='main'\n")
             (source / "install.ps1").write_bytes(b"$documentationRevision = 'main'\r\n")

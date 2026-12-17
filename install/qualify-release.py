@@ -12,8 +12,11 @@ import tempfile
 
 
 def qualify(root: Path, directory: Path, revision: str) -> None:
+    import linux_assets
+
     source = root / "install"
-    native = directory / "htmlcut-x86_64-unknown-linux-musl.tar.gz"
+    original_name, public_name = linux_assets.archive_names("x86_64-unknown-linux-musl")
+    native = directory / original_name
     spec = importlib.util.spec_from_file_location("release_staging", source / "prepare-test-release.py")
     staging = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(staging)
@@ -37,9 +40,16 @@ def qualify(root: Path, directory: Path, revision: str) -> None:
         source_archive = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(source_archive)
         source_archive.verify_archive(root, directory / "SOURCE.tar.gz", revision)
-        # The isolated copies are byte-identical to the final upload candidates.
-        subprocess.run(["bash", str(source / "install_test.sh"), str(qualified)], cwd=root, check=True)
-        subprocess.run(["pwsh", "-NoProfile", "-File", str(source / "install_test.ps1"), "-Dist", str(qualified)], cwd=root, check=True)
+        # Retain exactly the short-named files that passed installer qualification.
+        public_linux = directory / "public-linux"
+        linux_assets.prepare(directory, public_linux)
+        tested = Path(tmp) / "published"
+        tested.mkdir()
+        for path in (public_linux / public_name, public_linux / "sha256.sum"):
+            shutil.copyfile(path, tested / path.name)
+        staging.prepare(tested, revision)
+        subprocess.run(["bash", str(source / "install_test.sh"), str(tested)], cwd=root, check=True)
+        subprocess.run(["pwsh", "-NoProfile", "-File", str(source / "install_test.ps1"), "-Dist", str(tested)], cwd=root, check=True)
 
 
 def main():

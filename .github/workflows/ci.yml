@@ -68,6 +68,7 @@ jobs:
           - { runner: macos-15, target: aarch64-apple-darwin }
           - { runner: macos-15-intel, target: x86_64-apple-darwin }
           - { runner: ubuntu-24.04, target: x86_64-unknown-linux-musl }
+          - { runner: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl }
           - { runner: windows-2022, target: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -75,7 +76,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - if: contains(matrix.target, 'musl')
-        run: sudo apt-get update && sudo apt-get install --yes musl-tools
+        run: sudo apt-get update && sudo apt-get install --yes musl-tools binutils
       - run: rustup target add ${{ matrix.target }}
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with: { key: '${{ matrix.target }}' }
@@ -111,10 +112,16 @@ jobs:
           cargo about generate --locked --fail --manifest-path crates/htmlcut/Cargo.toml --config about.toml about.hbs -o THIRD-PARTY-LICENSES.html
           export MACOSX_DEPLOYMENT_TARGET=12.0
           dist build --artifacts=local --target '${{ matrix.target }}'
-          python3 install/prepare-test-release.py target/distrib --revision "$GITHUB_SHA"
+          archives=target/distrib
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            python3 install/linux_assets.py prepare "$archives" "$archives/public-linux" --target '${{ matrix.target }}'
+            archives="$archives/public-linux"
+          fi
+          python3 install/prepare-test-release.py "$archives" --revision "$GITHUB_SHA"
+          echo "HTMLCUT_ARCHIVES=$archives" >> "$GITHUB_ENV"
       - name: Qualify native Unix installation and recovery
         if: runner.os != 'Windows'
-        run: bash install/install_test.sh "$PWD/target/distrib"
+        run: bash install/install_test.sh "$PWD/$HTMLCUT_ARCHIVES"
       - name: Qualify native Windows installation and recovery
         if: runner.os == 'Windows'
         shell: pwsh
