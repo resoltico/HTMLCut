@@ -11,10 +11,14 @@ Notable changes to this project are documented in this file. The format is based
 ### Changes
 
 - The [quick install](README.md#install) leaves no installer file after success on macOS, Linux or Windows. Save the installer separately for offline uninstall.
+- The installers show the exact executable and planned PATH changes on install and uninstall. [Installation](docs/INSTALL.md)
 
 ### Fixed
 
-- On Windows, the installer reports when another HTMLCut executable takes precedence on PATH. [Installation](docs/INSTALL.md#troubleshooting)
+- On Windows, the installer reports competing HTMLCut executables on the session or machine PATH. [Installation](docs/INSTALL.md#troubleshooting)
+- On Windows, rerun uninstall to finish cleanup after a file removal failure. [Uninstall](docs/INSTALL.md#uninstall)
+- On macOS and Linux, uninstall preserves duplicate startup entries and removes an installer-added final newline when safe. [Uninstall](docs/INSTALL.md#uninstall)
+- Offline uninstall ignores inherited release pins. [Uninstall](docs/INSTALL.md#uninstall)
 
 ### Security
 

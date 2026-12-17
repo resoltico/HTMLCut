@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-"""The owned overlay must qualify global artifacts before their upload."""
+"""Check the release workflow overlay and its installer verification jobs."""
 import importlib.util
 from pathlib import Path
 import unittest
@@ -11,12 +11,33 @@ spec.loader.exec_module(generator)
 BASE = '''# Copyright 2022-2024, axodotdev
 # SPDX-License-Identifier: MIT or Apache-2.0
 jobs:
+  plan:
+      - name: Artifact transfer
+        uses: actions/upload-artifact@v7
+        with:
+          name: cargo-dist-cache
+      - name: Artifact transfer
+        uses: actions/upload-artifact@v7
+        with:
+          name: artifacts-plan-dist-manifest
   build-local-artifacts:
+      - name: Artifact transfer
+        uses: actions/download-artifact@v8
+        with:
+          pattern: artifacts-*
       - name: "Upload artifacts"
         uses: actions/upload-artifact@v7
         with:
           path: target/distrib/
   build-global-artifacts:
+      - name: Build global artifacts
+        uses: actions/download-artifact@v8
+        with:
+          name: cargo-dist-cache
+      - name: Fetch local artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: artifacts-*
       - name: Build global artifacts
         run: dist build --artifacts=global
       - name: "Upload artifacts"
@@ -25,6 +46,27 @@ jobs:
           path: target/distrib/
   # Determines if we should publish/announce
   host:
+      - name: Install cached dist
+        uses: actions/download-artifact@v8
+        with:
+          name: cargo-dist-cache
+      - name: Fetch artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: artifacts-*
+      - id: host
+        run: dist host
+      - name: "Upload dist-manifest.json"
+        uses: actions/upload-artifact@v7
+        with:
+          name: artifacts-dist-manifest
+      - name: Download GitHub Artifacts
+        uses: actions/download-artifact@v8
+        with:
+          pattern: artifacts-*
+      - name: Cleanup
+        run: rm -f artifacts/*-dist-manifest.json
+  announce:
 '''
 
 
@@ -40,6 +82,28 @@ class WorkflowGenerationTests(unittest.TestCase):
         self.assertIn("HTMLCut qualification overlay: Copyright", output)
         with self.assertRaisesRegex(ValueError, "unmodified"):
             generator.overlay(output)
+
+    def test_public_smoke_requires_successful_publication_and_skips_prereleases(self):
+        output = generator.overlay(BASE)
+        job = output.split("  public-install:\n", 1)[1].split("  announce:\n", 1)[0]
+        self.assertIn("needs: [plan, host]", job)
+        self.assertIn("needs.host.result == 'success'", job)
+        self.assertIn("!contains(needs.plan.outputs.tag, '-')", job)
+        self.assertIn('sh install/smoke-public.sh "$GITHUB_REPOSITORY" "$TAG" htmlcut', job)
+        for text in [BASE.replace("  announce:\n", ""), BASE + "  public-install:\n"]:
+            with self.assertRaisesRegex(ValueError, "announcement job"):
+                generator.overlay(text)
+
+    def test_preserves_verified_artifacts_for_a_host_retry(self):
+        output = generator.overlay(BASE)
+        host = output.split("  host:\n", 1)[1].split("  public-install:\n", 1)[0]
+        self.assertEqual(host.count("digest-mismatch: error"), 2)
+        self.assertEqual(host.count("pattern: artifacts-*"), 1)
+        self.assertNotIn("actions/upload-artifact", host)
+        self.assertLess(host.index("cp -R target/distrib artifacts"), host.index("dist host"))
+        self.assertEqual(output.count("retention-days: 30"), 4)
+        with self.assertRaisesRegex(ValueError, "Unexpected retained artifact steps"):
+            generator.overlay(BASE.replace("actions/download-artifact@", "other/download@", 1))
 
     def test_missing_or_ambiguous_placement_is_refused(self):
         for text in [BASE.replace('      - name: "Upload artifacts"\n', ''), BASE.replace('      - name: "Upload artifacts"\n', '      - name: "Upload artifacts"\n' * 2), BASE.replace('  build-global-artifacts:\n', '')]:

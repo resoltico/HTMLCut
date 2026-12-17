@@ -23,7 +23,7 @@ RUSTFLAGS=-Cpanic=abort cargo run --locked --release -p htmlcut-core --example p
 
 Install cargo-deny, cargo-fuzz and cargo-mutants at the versions declared once in CI's top-level environment. For example, read a tool version there and pass it to `cargo install --version VERSION --locked TOOL`; keep its `bin` directory on PATH. When updating the stable compiler in `rust-toolchain.toml`, set `workspace.package.rust-version` in `Cargo.toml` to the same version; the existing check job enforces equality. Native tests run on the four shipped target/runner combinations.
 
-`actionlint` checks all workflows. [.github/actionlint.yaml](.github/actionlint.yaml) scopes reviewed SC2086/SC2129 exceptions to dist's generated release file; handwritten workflows retain full ShellCheck checking. Do not hand-edit release YAML. Its owner is [the workflow generator](install/generate-release-workflow.py), which combines the configured cargo-dist template with strict pre-upload installer qualification. Change that generator, [dist-workspace.toml](dist-workspace.toml) or [.github/build-setup.yml](.github/build-setup.yml), then run `python3 install/generate-release-workflow.py` with the configured `dist` on PATH. Native CI runs its `--check` mode in an isolated source copy to compare the complete generated file without rewriting the file being checked. Cargo-dist's `allow-dirty = ["ci"]` replaces its raw-template comparison with this stronger owned-template-plus-qualification check; it does not waive workflow validation.
+`actionlint` checks all workflows. [.github/actionlint.yaml](.github/actionlint.yaml) scopes reviewed SC2086/SC2129 exceptions to dist's generated release file; handwritten workflows retain full ShellCheck checking. Do not hand-edit release YAML. Its owner is [the workflow generator](install/generate-release-workflow.py), which combines the configured cargo-dist template with strict pre-upload installer qualification and a post-publication smoke test. Change that generator, [dist-workspace.toml](dist-workspace.toml) or [.github/build-setup.yml](.github/build-setup.yml), then run `python3 install/generate-release-workflow.py` with the configured `dist` on PATH. Native CI runs its `--check` mode in an isolated source copy to compare the complete generated file without rewriting the file being checked. Cargo-dist's `allow-dirty = ["ci"]` replaces its raw-template comparison with this stronger owned-template-plus-qualification check; it does not waive workflow validation.
 
 ## Corpus, fuzzing and mutation
 
@@ -73,8 +73,15 @@ Before tagging, configure crates.io trusted publishing for both `htmlcut-core` a
 1. Prepare workspace/dependency versions, lockfile and the dated changelog entry.
 2. Commit and push `main`; wait for its applicable CI checks to pass.
 3. Dispatch the `Release` workflow from `main` with the workspace tag `vX.Y.Z`. It builds, qualifies and publishes the GitHub assets and creates the tag at that source commit.
-4. Confirm the public release and its qualified assets before registry publication.
+4. Confirm the public release and its qualified assets before registry publication. For a stable release, check the public installer smoke job.
 5. If tag publication did not start `Publish crates`, dispatch that workflow with the release tag as its ref. It requires the tag to match the workspace version and publishes core before CLI.
+
+For a runner assignment or artifact download failure, re-run the specific job
+in that Release run. Successful producer jobs keep their artifacts for 30 days.
+The host checks download digests and publishes from one preserved copy of the
+qualified files. If GitHub already has a release for the tag, inspect its source
+and uploaded digests before taking further publication action.
+
 
 GitHub-token-created tags do not trigger another tag-push workflow. The explicit
 registry dispatch supports this release sequence; an explicit tag push also
@@ -127,6 +134,12 @@ extra-artifact command status is not used as a qualification gate. Native CI
 qualifies local cargo-dist archives on all four supported targets. Those separate
 builds do not establish native execution of the release archives on macOS or
 Windows. Host-phase attestations cover the release assets, including installers and matching source.
+
+After a stable GitHub release is published, [the public installer smoke check](install/smoke-public.sh)
+runs on Linux. It checks the public download against the tagged `installers.sha256`,
+installs into an isolated directory, checks the installed version, and verifies
+offline uninstall. It covers the Quick Install download when the tag is latest
+and uses the pinned download for other stable tags. Dry runs skip the public job.
 
 Build local archives with the configured cargo-dist, native target and generated
 third-party notices (see [.github/build-setup.yml](.github/build-setup.yml)):

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
-"""Generate cargo-dist's workflow with the required pre-upload qualification."""
+"""Generate cargo-dist's workflow with installer qualification and public verification."""
 import argparse
 from pathlib import Path
 import os
@@ -14,6 +14,56 @@ QUALIFICATION = '''      - name: Qualify the exact installer release artifacts
         shell: bash
         run: python3 install/qualify-release.py target/distrib
 '''
+
+
+PUBLIC_SMOKE = '''  public-install:
+    name: Smoke-test the public installer
+    needs: [plan, host]
+    if: ${{ needs.host.result == 'success' && !contains(needs.plan.outputs.tag, '-') }}
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - env:
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: sh install/smoke-public.sh "$GITHUB_REPOSITORY" "$TAG" htmlcut
+
+'''
+
+
+def retain_release_artifacts(text: str) -> str:
+    """Keep immutable inputs in the originating run, and download the host set once."""
+    host_start = text.index("  host:\n")
+    host_end = text.index("  announce:\n", host_start)
+    host = text[host_start:host_end]
+    host_step = "      - id: host\n"
+    manifest_upload = '      - name: "Upload dist-manifest.json"\n'
+    cleanup = "      - name: Cleanup\n"
+    if any(host.count(marker) != 1 for marker in (host_step, manifest_upload, cleanup)):
+        raise ValueError("Expected the unmodified host download, manifest upload and cleanup")
+    if 'actions/download-artifact@' not in host.split(manifest_upload, 1)[1].split(cleanup, 1)[0]:
+        raise ValueError("Expected cargo-dist's second host download after its manifest upload")
+    host = host[:host.index(manifest_upload)] + host[host.index(cleanup):]
+    host = host.replace(
+        host_step,
+        "      - name: Preserve the downloaded release asset bytes for publication\n"
+        "        run: cp -R target/distrib artifacts\n" + host_step,
+        1,
+    )
+    text = text[:host_start] + host + text[host_end:]
+    for action, setting in (
+        ("download-artifact", "digest-mismatch: error"),
+        ("upload-artifact", "retention-days: 30"),
+    ):
+        pattern = rf"(        uses: actions/{action}@[^\n]+\n        with:\n)"
+        text, changes = re.subn(pattern, rf"\g<1>          {setting}\n", text)
+        if changes != {"download-artifact": 5, "upload-artifact": 4}[action]:
+            raise ValueError(f"Unexpected retained artifact steps for {action}: {changes}")
+    return text
 
 
 def overlay(text: str) -> str:
@@ -32,6 +82,11 @@ def overlay(text: str) -> str:
         raise ValueError("Expected one upstream cargo-dist workflow license notice")
     job = job.replace(marker, QUALIFICATION + marker, 1)
     generated = text[:start] + job + text[end:]
+    announce = "  announce:\n"
+    if generated.count(announce) != 1 or "  public-install:\n" in generated:
+        raise ValueError("Expected one unmodified cargo-dist announcement job")
+    generated = retain_release_artifacts(generated)
+    generated = generated.replace(announce, PUBLIC_SMOKE + announce, 1)
     notice = (
         "# SPDX-License-Identifier: (MIT OR Apache-2.0) AND AGPL-3.0-only\n"
         "# HTMLCut qualification overlay: Copyright (c) 2026 Ervins Strauhmanis.\n"

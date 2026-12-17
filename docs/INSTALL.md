@@ -132,7 +132,9 @@ otherwise `~/.local/bin/htmlcut`. Windows uses
 `%LOCALAPPDATA%\Programs\HTMLCut\htmlcut.exe`. Choose an absolute directory with
 `--install-dir DIR` / `-InstallDir DIR`. `--no-modify-path` / `-NoModifyPath`
 leaves persistent and current-session PATH unchanged. Otherwise, open a new
-terminal after PATH changes; a child installer cannot change its parent's PATH.
+terminal after PATH changes. A child installer cannot change its parent's PATH.
+The installer prints the version and executable path it intends to change, plus
+any planned PATH changes. It runs without a confirmation prompt.
 
 ## Verify
 
@@ -159,7 +161,8 @@ precedence in the installer session. Use the full path printed by the installer
 to run the new copy. Open a new terminal to pick up saved PATH changes, then run
 `command -v htmlcut` on macOS or Linux or `Get-Command htmlcut.exe` in PowerShell
 to see what that shell resolves. If you choose to remove an older copy, use the
-method that installed it.
+method that installed it. On Windows, the installer also reports a competing
+copy on machine PATH that a new session may find first.
 
 ## Update and choose a release
 
@@ -225,7 +228,9 @@ it before retrying a refused update or removal.
 
 ## Uninstall
 
-Use the saved, reviewed installer and the same custom directory, if any:
+Use the saved, reviewed installer and the same custom directory, if any. If you
+previously used Quick Install, use the exact installed executable path with
+`--version` to identify the release, then download and review its installer.
 
 ```sh
 sh ./install-htmlcut.sh --uninstall
@@ -238,16 +243,20 @@ if ($LASTEXITCODE -ne 0) { throw "Installer failed ($LASTEXITCODE)." }
 
 Removal requires no program download. It removes only verified managed files
 and attributable PATH entries. `--no-modify-path` / `-NoModifyPath` also disables
-PATH cleanup on uninstall. User-edited PATH entries and shared-directory entries
-may be retained with an explanation. A failed Windows PATH removal leaves the
-executable and receipt for retry. Changed or untracked files remain protected.
+PATH cleanup on uninstall. Release selection applies only to installation.
+User-edited or duplicate startup entries and shared-directory PATH entries may
+be retained with an explanation. A failed Windows PATH removal leaves the
+executable and receipt for retry. If Windows reports pending uninstall cleanup
+after removing the executable, resolve the reported error and rerun `-Uninstall`
+for the same directory before reinstalling. Changed or untracked files remain
+protected.
 Use the originating installation method to remove an untracked executable.
 
 ## Options and mirrors
 
 | Unix | Windows | Effect |
 |---|---|---|
-| `--version X.Y.Z` | `-Version X.Y.Z` | Select a stable payload release; one leading `v` is allowed. |
+| `--version X.Y.Z` | `-Version X.Y.Z` | Select a stable payload release on install. One leading `v` is allowed. |
 | `--install-dir DIR` | `-InstallDir DIR` | Select an absolute install directory. |
 | `--no-modify-path` | `-NoModifyPath` | Leave PATH unchanged, including on uninstall. |
 | `--replace-unmanaged` | `-ReplaceUnmanaged` | Explicitly back up and replace one untracked regular executable; install only. |
