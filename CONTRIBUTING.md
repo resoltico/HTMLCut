@@ -95,15 +95,14 @@ are maintainer actions.
 ## Installer verification
 
 The user contract is [installation Help](docs/INSTALL.md). The standalone
-installers and qualification harnesses in `install/` share PDFConcat's reviewed
-AGPL-3.0-only engine; only literal product settings differ. The source revision
-in `install/engine-source.txt` pins that engine. Preserve the upstream SPDX
-headers and [license](LICENSE).
+installers in `install/` share PDFConcat's reviewed AGPL-3.0-only engine. The
+source revision in `install/engine-source.txt` also pins the shared qualification
+drivers and public smoke scripts. Preserve the upstream SPDX headers and [license](LICENSE).
 
-Keep common engine changes synchronized with PDFConcat and its other consumers.
-Copy the canonical scripts and harnesses only after reviewing their commit;
-preserve HTMLCut's product settings and update the source pin. Check source
-parity against that commit, not an uncommitted working tree:
+Commit shared changes in PDFConcat first, then copy them, update all consumer
+pins and qualify all four repositories. Keep HTMLCut's literal installer settings
+and its local `install_test_product.sh` and `install_test_product.ps1` fixtures.
+Check source parity against the reviewed commit:
 
 ```sh
 python3 install/check-sync.py /absolute/path/to/PDFConcat
@@ -135,11 +134,10 @@ qualifies local cargo-dist archives on each of those targets. Those separate
 builds do not establish native execution of the release archives on macOS or
 Windows. Host-phase attestations cover the release assets, including installers and matching source.
 
-After a stable GitHub release is published, [the public installer smoke check](install/smoke-public.sh)
-runs on Linux. It checks the public download against the tagged `installers.sha256`,
-installs into an isolated directory, checks the installed version, and verifies
-offline uninstall. It covers the Quick Install download when the tag is latest
-and uses the pinned download for other stable tags. Dry runs skip the public job.
+After a stable GitHub release is published, the public installer checks run on
+Linux and Windows. Each verifies the tagged script against `installers.sha256`,
+installs the pinned version into an isolated directory, and checks offline
+uninstall. Dry runs skip these jobs.
 
 Build local archives with the configured cargo-dist, native target and generated
 third-party notices (see [.github/build-setup.yml](.github/build-setup.yml)):
