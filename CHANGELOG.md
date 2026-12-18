@@ -10,6 +10,7 @@ Notable changes to this project are documented in this file. The format is based
 
 - Use Rust 1.100.1 or later to build HTMLCut from source.
 - Update Linux download URLs to the short musl archive names and refresh saved installers before updating. [Manual archives](docs/INSTALL.md#manual-archives)
+- Use `sha256.sum` for archives and `installers.sha256` for installers. Release assets no longer include cargo-dist's `dist-manifest.json`.
 
 ### Changes
 
