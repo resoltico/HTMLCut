@@ -21,7 +21,7 @@ cargo deny check
 RUSTFLAGS=-Cpanic=abort cargo run --locked --release -p htmlcut-core --example parser_admission
 ```
 
-Install cargo-deny, cargo-fuzz and cargo-mutants at the versions declared once in CI's top-level environment. For example, read a tool version there and pass it to `cargo install --version VERSION --locked TOOL`; keep its `bin` directory on PATH. When updating the stable compiler in `rust-toolchain.toml`, set `workspace.package.rust-version` in `Cargo.toml` to the same version; the existing check job enforces equality. Native tests run on the four shipped target/runner combinations.
+Install cargo-deny, cargo-fuzz and cargo-mutants at the versions declared once in CI's top-level environment. For example, read a tool version there and pass it to `cargo install --version VERSION --locked TOOL`; keep its `bin` directory on PATH. When updating the stable compiler in `rust-toolchain.toml`, set `workspace.package.rust-version` in `Cargo.toml` to the same version; the existing check job enforces equality. Native tests run on every shipped target in the [CI matrix](.github/workflows/ci.yml).
 
 `actionlint` checks all workflows. [.github/actionlint.yaml](.github/actionlint.yaml) scopes reviewed SC2086/SC2129 exceptions to dist's generated release file; handwritten workflows retain full ShellCheck checking. Do not hand-edit release YAML. Its owner is [the workflow generator](install/generate-release-workflow.py), which combines the configured cargo-dist template with strict pre-upload installer qualification and a post-publication smoke test. Change that generator, [dist-workspace.toml](dist-workspace.toml) or [.github/build-setup.yml](.github/build-setup.yml), then run `python3 install/generate-release-workflow.py` with the configured `dist` on PATH. Native CI runs its `--check` mode in an isolated source copy to compare the complete generated file without rewriting the file being checked. Cargo-dist's `allow-dirty = ["ci"]` replaces its raw-template comparison with this stronger owned-template-plus-qualification check; it does not waive workflow validation.
 
@@ -131,7 +131,7 @@ Linux archive checksum, and runs the shared Unix and portable PowerShell suites
 on byte-identical isolated copies. It also authenticates the matching source
 archive and proves an empty-cache offline source build. This step's nonzero status stops the job;
 extra-artifact command status is not used as a qualification gate. Native CI
-qualifies local cargo-dist archives on all four supported targets. Those separate
+qualifies local cargo-dist archives on each of those targets. Those separate
 builds do not establish native execution of the release archives on macOS or
 Windows. Host-phase attestations cover the release assets, including installers and matching source.
 
