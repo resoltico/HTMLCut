@@ -322,7 +322,24 @@ jobs:
           persist-credentials: false
       - env:
           TAG: ${{ needs.plan.outputs.tag }}
-        run: sh install/smoke-public.sh "$GITHUB_REPOSITORY" "$TAG" htmlcut
+        run: sh install/smoke-public.sh "$GITHUB_REPOSITORY" "$TAG" htmlcut installers.sha256
+
+  public-install-windows:
+    name: Smoke-test the public Windows installer
+    needs: [plan, host]
+    if: ${{ needs.host.result == 'success' && !contains(needs.plan.outputs.tag, '-') }}
+    permissions:
+      contents: read
+    runs-on: windows-2022
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - env:
+          TAG: ${{ needs.plan.outputs.tag }}
+        shell: pwsh
+        run: ./install/smoke-public.ps1 -Repository $env:GITHUB_REPOSITORY -Tag $env:TAG -Command htmlcut -Manifest installers.sha256 -Prefix HTMLCUT
 
   announce:
     needs:
