@@ -112,20 +112,27 @@ jobs:
           cargo about generate --locked --fail --manifest-path crates/htmlcut/Cargo.toml --config about.toml about.hbs -o THIRD-PARTY-LICENSES.html
           export MACOSX_DEPLOYMENT_TARGET=12.0
           dist build --artifacts=local --target '${{ matrix.target }}'
-          archives=target/distrib
+          # The Rust cache can restore previous qualification outputs under target/.
+          staging=$(mktemp -d)
+          archives="$staging/archives"
           if [[ "$RUNNER_OS" == Linux ]]; then
-            python3 install/linux_assets.py prepare "$archives" "$archives/public-linux" --target '${{ matrix.target }}'
-            archives="$archives/public-linux"
+            python3 install/linux_assets.py prepare target/distrib "$archives" --target '${{ matrix.target }}'
+          else
+            mkdir "$archives"
+            archive=target/distrib/htmlcut-${{ matrix.target }}.tar.gz
+            if [[ "$RUNNER_OS" == Windows ]]; then archive=target/distrib/htmlcut-${{ matrix.target }}.zip; fi
+            cp "$archive" "$archive.sha256" "$archives/"
           fi
           python3 install/prepare-test-release.py "$archives" --revision "$GITHUB_SHA"
+          if [[ "$RUNNER_OS" == Windows ]]; then archives=$(cygpath -w "$archives"); fi
           echo "HTMLCUT_ARCHIVES=$archives" >> "$GITHUB_ENV"
       - name: Qualify native Unix installation and recovery
         if: runner.os != 'Windows'
-        run: bash install/install_test.sh "$PWD/$HTMLCUT_ARCHIVES"
+        run: bash install/install_test.sh "$HTMLCUT_ARCHIVES"
       - name: Qualify native Windows installation and recovery
         if: runner.os == 'Windows'
         shell: pwsh
-        run: ./install/install_test.ps1 -Dist "$PWD/target/distrib"
+        run: ./install/install_test.ps1 -Dist $env:HTMLCUT_ARCHIVES
   panic-abort:
     runs-on: ubuntu-24.04
     timeout-minutes: 30

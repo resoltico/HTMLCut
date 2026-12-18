@@ -4,6 +4,8 @@ Notable changes to this project are documented in this file. The format is based
 
 ## [Unreleased]
 
+## [26.0.0] - 2026-12-18
+
 ### Action required
 
 - Use Rust 1.100.1 or later to build HTMLCut from source.
@@ -12,12 +14,12 @@ Notable changes to this project are documented in this file. The format is based
 ### Changes
 
 - Install HTMLCut on Linux ARM64. Both Linux release architectures use statically linked musl. [Installation](docs/INSTALL.md)
-
 - The [quick install](README.md#install) leaves no installer file after success on macOS, Linux or Windows. Save the installer separately for offline uninstall.
 - The installers show the exact executable and planned PATH changes on install and uninstall. [Installation](docs/INSTALL.md)
 
 ### Fixed
 
+- On Windows, report that the archive SHA-256 matches its checksum entry. On all platforms, name the checksum file when verification fails.
 - On Windows, the installer reports competing HTMLCut executables on the session or machine PATH. [Installation](docs/INSTALL.md#troubleshooting)
 - On Windows, rerun uninstall to finish cleanup after a file removal failure. [Uninstall](docs/INSTALL.md#uninstall)
 - On macOS and Linux, uninstall preserves duplicate startup entries and removes an installer-added final newline when safe. [Uninstall](docs/INSTALL.md#uninstall)
