@@ -30,7 +30,7 @@ PUBLIC_SMOKE = '''  public-install:
           persist-credentials: false
       - env:
           TAG: ${{ needs.plan.outputs.tag }}
-        run: sh install/smoke-public.sh "$GITHUB_REPOSITORY" "$TAG" htmlcut
+        run: sh install/smoke-public.sh "$GITHUB_REPOSITORY" "$TAG" htmlcut installers.sha256
 
 '''
 
