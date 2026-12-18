@@ -18,6 +18,7 @@ Notable changes to this project are documented in this file. The format is based
 
 ### Fixed
 
+- On Windows, report that the archive SHA-256 matches its checksum entry. On all platforms, name the checksum file when verification fails.
 - On Windows, the installer reports competing HTMLCut executables on the session or machine PATH. [Installation](docs/INSTALL.md#troubleshooting)
 - On Windows, rerun uninstall to finish cleanup after a file removal failure. [Uninstall](docs/INSTALL.md#uninstall)
 - On macOS and Linux, uninstall preserves duplicate startup entries and removes an installer-added final newline when safe. [Uninstall](docs/INSTALL.md#uninstall)
