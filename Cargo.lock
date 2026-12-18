@@ -435,7 +435,7 @@ dependencies = [
 
 [[package]]
 name = "htmlcut"
-version = "25.0.0"
+version = "26.0.0"
 dependencies = [
  "clap",
  "htmlcut-conformance",
@@ -447,7 +447,7 @@ dependencies = [
 
 [[package]]
 name = "htmlcut-conformance"
-version = "25.0.0"
+version = "26.0.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -456,7 +456,7 @@ dependencies = [
 
 [[package]]
 name = "htmlcut-core"
-version = "25.0.0"
+version = "26.0.0"
 dependencies = [
  "cssparser",
  "ego-tree",
@@ -477,7 +477,7 @@ dependencies = [
 
 [[package]]
 name = "htmlcut-fuzz"
-version = "25.0.0"
+version = "26.0.0"
 dependencies = [
  "htmlcut-core",
  "libfuzzer-sys",
